@@ -11,8 +11,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 # API CONFIGURATION
-API_FOOTBALL_BASE = "https://v3.football.api-sports.io"
-API_KEY = os.getenv("API_FOOTBALL_KEY")
+
 
 NINJAS_BASE = "https://api.api-ninjas.com/v1"
 NINJAS_API_KEY = os.getenv("API_NINJAS_KEY")
