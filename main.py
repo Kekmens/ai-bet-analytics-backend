@@ -5,7 +5,6 @@ import json
 import random
 import sqlite3
 import asyncio
-from pathlib import Path
 from collections import Counter
 from datetime import datetime, timezone
 
@@ -14,25 +13,28 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 # ==========================================
-# GULF BAHIS 9.0
-# GELISMIS MONTE CARLO + PERFORMANS TAKIBI
+# GULF BAHIS 10.0
+# IMPROVED DIXON-COLES MONTE CARLO
 # ==========================================
 
-VERSION = "9.0.0"
+VERSION = "10.0.0"
 SIMULATIONS = 100000
 MAX_RECENT_MATCHES = 10
+DIXON_COLES_RHO = -0.08
 
 API_KEY = os.getenv("API_NINJAS_KEY")
 BASE_URL = "https://api.api-ninjas.com/v1"
 
-# Render'da kalici disk /var/data adresine baglanirsa
-# GULF_DB_PATH=/var/data/gulf_bahis.db olarak ayarlanabilir.
 DB_PATH = os.getenv(
     "GULF_DB_PATH",
     "/var/data/gulf_bahis.db"
     if os.path.isdir("/var/data")
     else "gulf_bahis.db"
 )
+
+db_folder = os.path.dirname(DB_PATH)
+if db_folder:
+    os.makedirs(db_folder, exist_ok=True)
 
 app = FastAPI(title="GULF BAHIS", version=VERSION)
 
@@ -99,17 +101,13 @@ def save_prediction(
     with db_connect() as db:
         db.execute("""
             INSERT INTO predictions (
-                fixture_id,
-                match_name,
-                league,
-                prediction_date,
-                predicted_score,
-                home_expected,
-                away_expected,
-                markets,
-                evaluated
+                fixture_id, match_name, league,
+                prediction_date, predicted_score,
+                home_expected, away_expected,
+                markets, evaluated
             )
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)
+
             ON CONFLICT(fixture_id) DO UPDATE SET
                 match_name=excluded.match_name,
                 league=excluded.league,
@@ -118,6 +116,7 @@ def save_prediction(
                 home_expected=excluded.home_expected,
                 away_expected=excluded.away_expected,
                 markets=excluded.markets
+
             WHERE predictions.evaluated=0
         """, (
             str(fixture_id),
@@ -169,6 +168,7 @@ async def ninjas_get(endpoint, params=None):
 
     except httpx.TimeoutException:
         raise HTTPException(status_code=504, detail="API zaman aşımı.")
+
     except httpx.RequestError:
         raise HTTPException(status_code=502, detail="API bağlantı hatası.")
 
@@ -230,8 +230,8 @@ async def home():
         "version": VERSION,
         "status": "active",
         "simulation": SIMULATIONS,
-        "simulation_method": "Monte Carlo",
-        "model": "Weighted Venue-Aware Poisson",
+        "simulation_method": "Dixon-Coles Monte Carlo",
+        "model": "Venue-Aware Weighted Attack Defense",
         "performance_tracking": True
     }
 
@@ -336,7 +336,7 @@ async def clubs(league: str):
 
 
 # ==========================================
-# MATCH DATA HELPERS
+# MATCH DATA
 # ==========================================
 
 def valid_completed_matches(matches):
@@ -347,12 +347,12 @@ def valid_completed_matches(matches):
             continue
 
         try:
-            home_score = int(match["home_score"])
-            away_score = int(match["away_score"])
+            hs = int(match["home_score"])
+            aws = int(match["away_score"])
         except (ValueError, TypeError, KeyError):
             continue
 
-        if home_score < 0 or away_score < 0:
+        if hs < 0 or aws < 0:
             continue
 
         completed.append(match)
@@ -372,39 +372,27 @@ def weighted_average(values):
         return 0.0
 
     weights = [
-        0.88 ** index
-        for index in range(len(values))
+        0.88 ** i
+        for i in range(len(values))
     ]
-
-    total_weight = sum(weights)
 
     return sum(
         value * weight
         for value, weight in zip(values, weights)
-    ) / total_weight
+    ) / sum(weights)
 
 
-def calculate_form_points(scored, conceded):
-    points = []
-
-    for goals_for, goals_against in zip(scored, conceded):
-        if goals_for > goals_against:
-            points.append(3)
-        elif goals_for == goals_against:
-            points.append(1)
-        else:
-            points.append(0)
-
-    return weighted_average(points) if points else 1.0
-
-
-def get_team_stats(matches, team_id, venue=None):
+def get_team_stats(matches, team_id):
     completed = valid_completed_matches(matches)
 
     all_scored = []
     all_conceded = []
-    venue_scored = []
-    venue_conceded = []
+
+    home_scored = []
+    home_conceded = []
+
+    away_scored = []
+    away_conceded = []
 
     for match in completed:
         home = match.get("home_team") or {}
@@ -424,20 +412,25 @@ def get_team_stats(matches, team_id, venue=None):
 
         if is_home:
             scored, conceded = hs, aws
-            actual_venue = "home"
+            home_scored.append(scored)
+            home_conceded.append(conceded)
         else:
             scored, conceded = aws, hs
-            actual_venue = "away"
+            away_scored.append(scored)
+            away_conceded.append(conceded)
 
         all_scored.append(scored)
         all_conceded.append(conceded)
 
-        if venue is None or actual_venue == venue:
-            venue_scored.append(scored)
-            venue_conceded.append(conceded)
+    # Her kategoride en güncel 10 maç
+    all_scored = all_scored[:MAX_RECENT_MATCHES]
+    all_conceded = all_conceded[:MAX_RECENT_MATCHES]
 
-        if len(all_scored) >= MAX_RECENT_MATCHES:
-            break
+    home_scored = home_scored[:MAX_RECENT_MATCHES]
+    home_conceded = home_conceded[:MAX_RECENT_MATCHES]
+
+    away_scored = away_scored[:MAX_RECENT_MATCHES]
+    away_conceded = away_conceded[:MAX_RECENT_MATCHES]
 
     if len(all_scored) < 3:
         raise HTTPException(
@@ -445,31 +438,20 @@ def get_team_stats(matches, team_id, venue=None):
             detail="Tahmin için yeterli tamamlanmış maç verisi yok."
         )
 
-    overall_attack = weighted_average(all_scored)
-    overall_defense = weighted_average(all_conceded)
-
-    # İç saha veya deplasman verisi azsa genel performansla harmanla.
-    if len(venue_scored) >= 3:
-        venue_attack = weighted_average(venue_scored)
-        venue_defense = weighted_average(venue_conceded)
-
-        attack = (
-            venue_attack * 0.65
-            + overall_attack * 0.35
-        )
-        defense = (
-            venue_defense * 0.65
-            + overall_defense * 0.35
-        )
-    else:
-        attack = overall_attack
-        defense = overall_defense
-
     return {
-        "scored": attack,
-        "conceded": defense,
+        "all_scored": all_scored,
+        "all_conceded": all_conceded,
+
+        "home_scored": home_scored,
+        "home_conceded": home_conceded,
+
+        "away_scored": away_scored,
+        "away_conceded": away_conceded,
+
         "games": len(all_scored),
-        "venue_games": len(venue_scored),
+        "home_games": len(home_scored),
+        "away_games": len(away_scored),
+
         "form_points": calculate_form_points(
             all_scored,
             all_conceded
@@ -477,66 +459,291 @@ def get_team_stats(matches, team_id, venue=None):
     }
 
 
+def calculate_form_points(scored, conceded):
+    points = []
+
+    for gf, ga in zip(scored, conceded):
+        if gf > ga:
+            points.append(3)
+        elif gf == ga:
+            points.append(1)
+        else:
+            points.append(0)
+
+    return weighted_average(points) if points else 1.0
+
+
 # ==========================================
-# POISSON DISTRIBUTION
+# BASELINE AND TEAM STRENGTH
 # ==========================================
 
-def poisson_distribution(expected):
+def calculate_baseline(home_stats, away_stats):
+    # İki takımın mevcut maç örnekleminden referans ortalama.
+    # Bu değer tüm ligin gerçek ortalaması değildir.
+
+    home_values = (
+        home_stats["all_scored"]
+        + away_stats["all_conceded"]
+    )
+
+    away_values = (
+        away_stats["all_scored"]
+        + home_stats["all_conceded"]
+    )
+
+    home_average = weighted_average(home_values)
+    away_average = weighted_average(away_values)
+
+    return (
+        max(0.65, min(home_average, 2.50)),
+        max(0.50, min(away_average, 2.20))
+    )
+
+
+def shrink_rate(values, prior, prior_weight=5):
+    if not values:
+        return prior
+
+    observed = weighted_average(values)
+    count = len(values)
+
+    return (
+        observed * count + prior * prior_weight
+    ) / (count + prior_weight)
+
+
+def calculate_expected_goals(
+    home_stats,
+    away_stats
+):
+    baseline_home, baseline_away = calculate_baseline(
+        home_stats,
+        away_stats
+    )
+
+    # Ev sahibi hücum ve savunma gücü
+    home_attack = (
+        shrink_rate(
+            home_stats["home_scored"],
+            baseline_home
+        ) / baseline_home
+    )
+
+    home_defense = (
+        shrink_rate(
+            home_stats["home_conceded"],
+            baseline_away
+        ) / baseline_away
+    )
+
+    # Deplasman hücum ve savunma gücü
+    away_attack = (
+        shrink_rate(
+            away_stats["away_scored"],
+            baseline_away
+        ) / baseline_away
+    )
+
+    away_defense = (
+        shrink_rate(
+            away_stats["away_conceded"],
+            baseline_home
+        ) / baseline_home
+    )
+
+    # Yeterli saha verisi yoksa genel performans desteği
+    if home_stats["home_games"] < 3:
+        overall_attack = (
+            shrink_rate(
+                home_stats["all_scored"],
+                baseline_home
+            ) / baseline_home
+        )
+        overall_defense = (
+            shrink_rate(
+                home_stats["all_conceded"],
+                baseline_away
+            ) / baseline_away
+        )
+
+        home_attack = 0.65 * overall_attack + 0.35 * home_attack
+        home_defense = 0.65 * overall_defense + 0.35 * home_defense
+
+    if away_stats["away_games"] < 3:
+        overall_attack = (
+            shrink_rate(
+                away_stats["all_scored"],
+                baseline_away
+            ) / baseline_away
+        )
+        overall_defense = (
+            shrink_rate(
+                away_stats["all_conceded"],
+                baseline_home
+            ) / baseline_home
+        )
+
+        away_attack = 0.65 * overall_attack + 0.35 * away_attack
+        away_defense = 0.65 * overall_defense + 0.35 * away_defense
+
+    # Rakip savunmasının zayıflığı ile hücum gücü birleştirilir.
+    home_expected = (
+        baseline_home
+        * home_attack
+        * away_defense
+    )
+
+    away_expected = (
+        baseline_away
+        * away_attack
+        * home_defense
+    )
+
+    # Ev sahibi avantajı
+    home_expected *= 1.06
+
+    # Form farkı sınırlı etki yapar.
+    form_difference = (
+        home_stats["form_points"]
+        - away_stats["form_points"]
+    )
+
+    adjustment = max(
+        -0.08,
+        min(form_difference * 0.018, 0.08)
+    )
+
+    home_expected *= 1 + adjustment
+    away_expected *= 1 - adjustment
+
+    home_expected = max(0.15, min(home_expected, 4.20))
+    away_expected = max(0.10, min(away_expected, 3.80))
+
+    return (
+        home_expected,
+        away_expected,
+        {
+            "baseline_home": round(baseline_home, 2),
+            "baseline_away": round(baseline_away, 2),
+            "home_attack_strength": round(home_attack, 2),
+            "home_defense_strength": round(home_defense, 2),
+            "away_attack_strength": round(away_attack, 2),
+            "away_defense_strength": round(away_defense, 2)
+        }
+    )
+
+
+# ==========================================
+# POISSON + DIXON COLES
+# ==========================================
+
+def poisson_distribution(expected, max_goals=10):
     expected = max(0.01, expected)
 
     probabilities = []
 
-    for goals in range(13):
-        probability = (
+    for goals in range(max_goals + 1):
+        p = (
             math.exp(-expected)
             * expected ** goals
             / math.factorial(goals)
         )
-        probabilities.append(probability)
+        probabilities.append(p)
 
     total = sum(probabilities)
 
     return [p / total for p in probabilities]
 
 
+def dixon_coles_tau(home_goals, away_goals, lam, mu):
+    rho = DIXON_COLES_RHO
+
+    if home_goals == 0 and away_goals == 0:
+        return max(0.01, 1 - lam * mu * rho)
+
+    if home_goals == 0 and away_goals == 1:
+        return max(0.01, 1 + lam * rho)
+
+    if home_goals == 1 and away_goals == 0:
+        return max(0.01, 1 + mu * rho)
+
+    if home_goals == 1 and away_goals == 1:
+        return max(0.01, 1 - rho)
+
+    return 1.0
+
+
+def joint_score_distribution(home_expected, away_expected):
+    home_p = poisson_distribution(home_expected)
+    away_p = poisson_distribution(away_expected)
+
+    outcomes = []
+    weights = []
+
+    for h, hp in enumerate(home_p):
+        for a, ap in enumerate(away_p):
+            probability = hp * ap
+
+            probability *= dixon_coles_tau(
+                h,
+                a,
+                home_expected,
+                away_expected
+            )
+
+            outcomes.append((h, a))
+            weights.append(probability)
+
+    total = sum(weights)
+
+    weights = [
+        weight / total
+        for weight in weights
+    ]
+
+    return outcomes, weights
+
+
 # ==========================================
-# MONTE CARLO SIMULATION
+# MONTE CARLO
 # ==========================================
 
 def simulate_match(home_expected, away_expected):
-    home_distribution = poisson_distribution(home_expected)
-    away_distribution = poisson_distribution(away_expected)
-
-    first_home_distribution = poisson_distribution(
-        max(0.05, home_expected * 0.45)
-    )
-    first_away_distribution = poisson_distribution(
-        max(0.05, away_expected * 0.45)
+    outcomes, weights = joint_score_distribution(
+        home_expected,
+        away_expected
     )
 
-    home_goals = random.choices(
-        range(13),
-        weights=home_distribution,
+    sampled = random.choices(
+        outcomes,
+        weights=weights,
         k=SIMULATIONS
     )
 
-    away_goals = random.choices(
-        range(13),
-        weights=away_distribution,
+    # İlk yarı için ayrı gol beklentisi
+    first_home = poisson_distribution(
+        max(0.05, home_expected * 0.44)
+    )
+
+    first_away = poisson_distribution(
+        max(0.05, away_expected * 0.44)
+    )
+
+    first_outcomes = []
+    first_weights = []
+
+    for h, hp in enumerate(first_home):
+        for a, ap in enumerate(first_away):
+            first_outcomes.append((h, a))
+            first_weights.append(hp * ap)
+
+    first_sampled = random.choices(
+        first_outcomes,
+        weights=first_weights,
         k=SIMULATIONS
     )
 
-    first_home_goals = random.choices(
-        range(13),
-        weights=first_home_distribution,
-        k=SIMULATIONS
-    )
-
-    first_away_goals = random.choices(
-        range(13),
-        weights=first_away_distribution,
-        k=SIMULATIONS
-    )
+    scores = Counter()
 
     home_wins = draws = away_wins = 0
     over_15 = over_25 = over_35 = over_45 = 0
@@ -545,14 +752,9 @@ def simulate_match(home_expected, away_expected):
     first_over_05 = first_over_15 = 0
     first_home_wins = first_draws = first_away_wins = 0
 
-    scores = Counter()
-
-    for i in range(SIMULATIONS):
-        h = home_goals[i]
-        a = away_goals[i]
-        total = h + a
-
+    for h, a in sampled:
         scores[(h, a)] += 1
+        total = h + a
 
         if h > a:
             home_wins += 1
@@ -573,17 +775,18 @@ def simulate_match(home_expected, away_expected):
         if h > 0 and a > 0:
             btts_yes += 1
 
-        fh = first_home_goals[i]
-        fa = first_away_goals[i]
+    for h, a in first_sampled:
+        total = h + a
 
-        if fh + fa >= 1:
+        if total >= 1:
             first_over_05 += 1
-        if fh + fa >= 2:
+
+        if total >= 2:
             first_over_15 += 1
 
-        if fh > fa:
+        if h > a:
             first_home_wins += 1
-        elif fh == fa:
+        elif h == a:
             first_draws += 1
         else:
             first_away_wins += 1
@@ -597,10 +800,7 @@ def simulate_match(home_expected, away_expected):
         top_scores.append({
             "score": f"{hs} - {aws}",
             "count": count,
-            "percentage": round(
-                count / SIMULATIONS * 100,
-                2
-            )
+            "percentage": pct(count)
         })
 
     markets = {
@@ -638,7 +838,7 @@ def simulate_match(home_expected, away_expected):
         "markets": markets,
         "predicted_score": top_scores[0]["score"],
         "simulations": SIMULATIONS,
-        "simulation_method": "Monte Carlo",
+        "simulation_method": "Dixon-Coles Monte Carlo",
         "top_scores": top_scores
     }
 
@@ -655,7 +855,10 @@ async def match_prediction(fixture_id: str):
     )
 
     if not fixture_data:
-        raise HTTPException(status_code=404, detail="Maç bulunamadı.")
+        raise HTTPException(
+            status_code=404,
+            detail="Maç bulunamadı."
+        )
 
     match = fixture_data[0]
 
@@ -691,46 +894,17 @@ async def match_prediction(fixture_id: str):
         )
     )
 
-    home_stats = get_team_stats(
-        home_data,
-        home_id,
-        venue="home"
+    home_stats = get_team_stats(home_data, home_id)
+    away_stats = get_team_stats(away_data, away_id)
+
+    (
+        home_expected,
+        away_expected,
+        strengths
+    ) = calculate_expected_goals(
+        home_stats,
+        away_stats
     )
-
-    away_stats = get_team_stats(
-        away_data,
-        away_id,
-        venue="away"
-    )
-
-    # Hücum ve savunma performanslarının harmanlanması
-    home_expected = (
-        home_stats["scored"] + away_stats["conceded"]
-    ) / 2
-
-    away_expected = (
-        away_stats["scored"] + home_stats["conceded"]
-    ) / 2
-
-    # Ev sahibi avantajı
-    home_expected *= 1.06
-
-    # Form puanı farkı küçük bir düzeltme uygular.
-    form_difference = (
-        home_stats["form_points"]
-        - away_stats["form_points"]
-    )
-
-    form_adjustment = max(
-        -0.15,
-        min(form_difference * 0.025, 0.15)
-    )
-
-    home_expected *= (1 + form_adjustment)
-    away_expected *= (1 - form_adjustment)
-
-    home_expected = max(0.10, min(home_expected, 5))
-    away_expected = max(0.10, min(away_expected, 5))
 
     result = simulate_match(
         home_expected,
@@ -760,16 +934,22 @@ async def match_prediction(fixture_id: str):
             "version": VERSION,
             "home_expected_goals": round(home_expected, 2),
             "away_expected_goals": round(away_expected, 2),
+
             "home_matches_used": home_stats["games"],
             "away_matches_used": away_stats["games"],
-            "home_venue_matches": home_stats["venue_games"],
-            "away_venue_matches": away_stats["venue_games"],
+
+            "home_venue_matches": home_stats["home_games"],
+            "away_venue_matches": away_stats["away_games"],
+
             "home_form_points": round(
                 home_stats["form_points"], 2
             ),
             "away_form_points": round(
                 away_stats["form_points"], 2
-            )
+            ),
+
+            "strengths": strengths,
+            "dixon_coles_rho": DIXON_COLES_RHO
         }
     }
 
@@ -954,7 +1134,7 @@ async def performance_report():
             "total_predictions": total,
             "evaluated_matches": 0,
             "pending_matches": total,
-            "message": "Henüz değerlendirilmiş maç yok. Maçlar tamamlandıkça performans verisi oluşacak."
+            "message": "Henüz değerlendirilmiş maç yok."
         }
 
     result_correct = 0
