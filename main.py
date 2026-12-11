@@ -11,11 +11,14 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 # ==========================================
-# GULF BAHIS 8.0
-# 100.000 MONTE CARLO SIMULATION
+# GULF BAHIS 8.1
+# GERCEK 100.000 MONTE CARLO SIMULASYONU
 # ==========================================
 
-app = FastAPI(title="GULF BAHIS", version="8.0.0")
+VERSION = "8.1.0"
+SIMULATIONS = 100000
+
+app = FastAPI(title="GULF BAHIS", version=VERSION)
 
 app.add_middleware(
     CORSMiddleware,
@@ -27,7 +30,6 @@ app.add_middleware(
 
 API_KEY = os.getenv("API_NINJAS_KEY")
 BASE_URL = "https://api.api-ninjas.com/v1"
-SIMULATIONS = 100000
 
 LEAGUES = {
     "superlig": "Türkiye Süper Lig",
@@ -104,7 +106,10 @@ def normalize_match(match):
         },
         "league": {
             "id": match.get("league"),
-            "name": LEAGUES.get(match.get("league"), match.get("league", ""))
+            "name": LEAGUES.get(
+                match.get("league"),
+                match.get("league", "")
+            )
         },
         "teams": {
             "home": {
@@ -131,9 +136,10 @@ def normalize_match(match):
 async def home():
     return {
         "app": "GULF BAHIS",
-        "version": "8.0.0",
+        "version": VERSION,
         "status": "active",
-        "simulation": SIMULATIONS
+        "simulation": SIMULATIONS,
+        "simulation_method": "Monte Carlo"
     }
 
 
@@ -218,6 +224,7 @@ async def standings(league: str):
         "soccerstandings",
         {"league": league}
     )
+
     return {"response": data}
 
 
@@ -230,6 +237,7 @@ async def clubs(league: str):
         "soccerclubs",
         {"league": league}
     )
+
     return {"response": data}
 
 
@@ -246,7 +254,9 @@ def get_team_stats(matches, team_id):
     ]
 
     completed.sort(
-        key=lambda x: str(x.get("start_time") or x.get("date") or ""),
+        key=lambda x: str(
+            x.get("start_time") or x.get("date") or ""
+        ),
         reverse=True
     )
 
@@ -287,7 +297,7 @@ def get_team_stats(matches, team_id):
 
 
 # ==========================================
-# POISSON GOAL DISTRIBUTION
+# POISSON DISTRIBUTION
 # ==========================================
 
 def poisson_distribution(expected):
@@ -307,20 +317,24 @@ def poisson_distribution(expected):
 
 
 # ==========================================
-# 100.000 MATCH SIMULATION
+# MONTE CARLO SIMULATION
 # ==========================================
 
 def simulate_match(home_expected, away_expected):
+    # Her takım için gol olasılık dağılımı
     home_distribution = poisson_distribution(home_expected)
     away_distribution = poisson_distribution(away_expected)
 
+    # İlk yarı gol beklentisi yaklaşık olarak hesaplanır.
     first_home_distribution = poisson_distribution(
         max(0.05, home_expected * 0.45)
     )
+
     first_away_distribution = poisson_distribution(
         max(0.05, away_expected * 0.45)
     )
 
+    # GERÇEK RASTGELE 100.000 SKOR ÜRETİMİ
     home_goals = random.choices(
         range(13),
         weights=home_distribution,
@@ -345,6 +359,7 @@ def simulate_match(home_expected, away_expected):
         k=SIMULATIONS
     )
 
+    # Simülasyon sonuçlarının sayılması
     home_wins = 0
     draws = 0
     away_wins = 0
@@ -379,7 +394,15 @@ def simulate_match(home_expected, away_expected):
         if first_home_goals[i] + first_away_goals[i] >= 1:
             first_over += 1
 
-    best_score = scores.most_common(1)[0][0]
+    # En çok gerçekleşen skorlar
+    top_scores = []
+
+    for (home_score, away_score), count in scores.most_common(5):
+        top_scores.append({
+            "score": f"{home_score} - {away_score}",
+            "count": count,
+            "percentage": round(count / SIMULATIONS * 100, 2)
+        })
 
     def percentage(value):
         return round(value / SIMULATIONS * 100, 1)
@@ -395,7 +418,14 @@ def simulate_match(home_expected, away_expected):
             "btts_no": percentage(SIMULATIONS - btts_yes),
             "first_half_over_0_5": percentage(first_over)
         },
-        "predicted_score": f"{best_score[0]} - {best_score[1]}"
+
+        "predicted_score": (
+            f"{top_scores[0]['score']}"
+        ),
+
+        "simulations": SIMULATIONS,
+        "simulation_method": "Monte Carlo",
+        "top_scores": top_scores
     }
 
 
@@ -450,6 +480,7 @@ async def match_prediction(fixture_id: str):
     home_stats = get_team_stats(home_data, home_id)
     away_stats = get_team_stats(away_data, away_id)
 
+    # Gol beklentileri
     home_expected = (
         home_stats["scored"] + away_stats["conceded"]
     ) / 2
@@ -458,11 +489,13 @@ async def match_prediction(fixture_id: str):
         away_stats["scored"] + home_stats["conceded"]
     ) / 2
 
+    # Ev sahibi avantajı
     home_expected *= 1.08
 
     home_expected = max(0.10, min(home_expected, 5))
     away_expected = max(0.10, min(away_expected, 5))
 
+    # 100.000 gerçek rastgele deneme
     result = simulate_match(
         home_expected,
         away_expected
@@ -470,8 +503,24 @@ async def match_prediction(fixture_id: str):
 
     return {
         "match": f"{home_name} - {away_name}",
+
         "markets": result["markets"],
-        "predicted_score": result["predicted_score"]
+
+        "predicted_score": result["predicted_score"],
+
+        "simulations": result["simulations"],
+
+        "simulation_method": result["simulation_method"],
+
+        "top_scores": result["top_scores"],
+
+        "model": {
+            "version": VERSION,
+            "home_expected_goals": round(home_expected, 2),
+            "away_expected_goals": round(away_expected, 2),
+            "home_matches_used": home_stats["games"],
+            "away_matches_used": away_stats["games"]
+        }
     }
 
 
