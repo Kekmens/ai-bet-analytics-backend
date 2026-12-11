@@ -22,7 +22,7 @@ button{cursor:pointer}
 .match{background:#132238;border:1px solid #263c57;padding:15px;border-radius:13px;margin:12px 0;cursor:pointer}
 .match:hover{border-color:#42d6a4}
 .matchtop{display:flex;justify-content:space-between;color:#91a2ba;font-size:12px}
-.teams{display:flex;justify-content:space-between;align-items:center;margin-top:15px;font-weight:bold}
+.teams{display:flex;justify-content:space-between;align-items:center;margin-top:15px;font-weight:bold;gap:8px}
 .vs{color:#42d6a4;font-size:12px}
 .score{color:#42d6a4;font-size:20px}
 .card{background:#132238;border:1px solid #263c57;border-radius:14px;padding:16px;margin:12px 0}
@@ -37,22 +37,38 @@ button{cursor:pointer}
 .back{margin-bottom:12px;background:#263a54}
 .error{color:#ff8c8c;padding:12px}
 .empty{text-align:center;color:#91a2ba;padding:25px}
-.simulation{
- background:#102d32;border:1px solid #287b68;
- border-radius:13px;padding:17px;margin-bottom:16px;
- text-align:center
+.simulation-button{
+ width:100%;margin-top:16px;background:#102d32;
+ border:1px solid #287b68;color:#42d6a4;
+ font-weight:900;font-size:15px;padding:16px
 }
-.simulation-title{font-size:18px;font-weight:900;color:#42d6a4}
-.simulation-count{font-size:27px;font-weight:900;margin-top:10px}
-.simulation-info{font-size:12px;color:#91a2ba;margin-top:5px}
+.simulation-button:active{background:#19463f}
+.simulation-panel{
+ background:#10202e;border:1px solid #287b68;
+ border-radius:13px;padding:16px;margin-top:12px
+}
+.simulation-head{text-align:center;margin-bottom:18px}
+.simulation-count{font-size:28px;font-weight:900;color:#42d6a4;margin:8px 0}
+.simulation-info{font-size:12px;color:#91a2ba}
+.sim-score{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #293c55;gap:10px}
+.sim-score:last-child{border:0}
+.sim-score strong{color:#42d6a4}
+.sim-bar{height:7px;background:#263c57;border-radius:10px;overflow:hidden;margin-top:6px}
+.sim-fill{height:100%;background:#42d6a4;border-radius:10px}
+.model-item{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #293c55;font-size:13px;gap:10px}
+.model-item:last-child{border:0}
+.model-value{color:#42d6a4;font-weight:bold}
 </style>
 </head>
 <body>
+
 <header>
  <div class="logo">GULF BAHİS</div>
  <div class="sub">FUTBOL ANALİZ VE TAHMİN MERKEZİ</div>
 </header>
+
 <main>
+
 <section id="home">
  <div class="controls">
   <select id="league">
@@ -65,65 +81,98 @@ button{cursor:pointer}
   </select>
   <input type="date" id="date">
  </div>
+
  <input id="search" placeholder="Takım veya maç ara...">
- <button class="primary" style="width:100%" onclick="loadMatches()">MAÇLARI GETİR</button>
- <div id="matches"><div class="empty">Maçları görmek için tarih seç.</div></div>
+
+ <button class="primary" style="width:100%" onclick="loadMatches()">
+  MAÇLARI GETİR
+ </button>
+
+ <div id="matches">
+  <div class="empty">Maçları görmek için tarih seç.</div>
+ </div>
 </section>
 
 <section id="detail" class="hidden">
  <button class="back" onclick="goBack()">← Geri dön</button>
  <div id="matchTitle" class="card title"></div>
+
  <div class="card">
   <div class="title">MAÇ TAHMİNLERİ</div>
-  <div id="prediction"><div class="empty">Tahmin yükleniyor...</div></div>
+  <div id="prediction">
+   <div class="empty">Tahmin yükleniyor...</div>
+  </div>
  </div>
 </section>
+
 </main>
 
 <script>
 const API="https://gulf-bahis-api.onrender.com";
 const $=id=>document.getElementById(id);
+
 let allMatches=[];
 let selectedMatch=null;
+let currentPrediction=null;
+let simulationOpen=false;
 
 $("date").value=new Date().toISOString().slice(0,10);
 
 async function api(path){
  const response=await fetch(API+path);
- if(!response.ok)throw new Error("Sunucu hatası: "+response.status);
+ if(!response.ok){
+  const message=await response.text();
+  throw new Error(message||"Sunucu hatası: "+response.status);
+ }
  return await response.json();
 }
 
 function escapeHTML(value){
  return String(value??"").replace(/[&<>"']/g,c=>({
- "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  "&":"&amp;",
+  "<":"&lt;",
+  ">":"&gt;",
+  '"':"&quot;",
+  "'":"&#39;"
  })[c]);
 }
 
 async function loadMatches(){
  const league=$("league").value;
  const date=$("date").value;
+
  $("matches").innerHTML='<div class="empty">Maçlar yükleniyor...</div>';
+
  try{
-  const data=await api(`/fixtures/${date}?league=${encodeURIComponent(league)}`);
+  const data=await api(
+   `/fixtures/${date}?league=${encodeURIComponent(league)}`
+  );
+
   allMatches=data.response||[];
   renderMatches();
+
  }catch(error){
-  $("matches").innerHTML='<div class="error">Maçlar yüklenemedi. Biraz sonra tekrar dene.</div>';
+  $("matches").innerHTML=
+   '<div class="error">Maçlar yüklenemedi. Biraz sonra tekrar dene.</div>';
  }
 }
 
 function renderMatches(){
  const term=$("search").value.toLocaleLowerCase("tr");
+
  const filtered=allMatches.filter(m=>{
   const h=m.teams?.home?.name||"";
   const a=m.teams?.away?.name||"";
+
   return (h+" "+a).toLocaleLowerCase("tr").includes(term);
  });
+
  if(!filtered.length){
-  $("matches").innerHTML='<div class="empty">Bu tarihte maç bulunamadı.</div>';
+  $("matches").innerHTML=
+   '<div class="empty">Bu tarihte maç bulunamadı.</div>';
   return;
  }
+
  $("matches").innerHTML=filtered.map(m=>{
   const id=m.fixture?.id;
   const home=m.teams?.home?.name||"Ev sahibi";
@@ -132,38 +181,64 @@ function renderMatches(){
   const gh=m.goals?.home;
   const ga=m.goals?.away;
   const score=gh!=null&&ga!=null?`${gh} - ${ga}`:"VS";
+
   return `
    <div class="match" onclick="openMatch('${escapeHTML(id)}')">
-    <div class="matchtop"><span>${escapeHTML(m.league?.name||"Futbol")}</span><span>${escapeHTML(status)}</span></div>
+    <div class="matchtop">
+     <span>${escapeHTML(m.league?.name||"Futbol")}</span>
+     <span>${escapeHTML(status)}</span>
+    </div>
+
     <div class="teams">
      <span>${escapeHTML(home)}</span>
      <span class="score">${escapeHTML(score)}</span>
      <span>${escapeHTML(away)}</span>
     </div>
-    <div class="muted" style="margin-top:12px">Tahminleri görmek için dokun</div>
+
+    <div class="muted" style="margin-top:12px">
+     Tahminleri görmek için dokun
+    </div>
    </div>`;
  }).join("");
 }
 
 async function openMatch(id){
- selectedMatch=allMatches.find(m=>String(m.fixture?.id)===String(id));
+ selectedMatch=allMatches.find(
+  m=>String(m.fixture?.id)===String(id)
+ );
+
  if(!selectedMatch)return;
+
  const home=selectedMatch.teams?.home?.name||"Ev sahibi";
  const away=selectedMatch.teams?.away?.name||"Deplasman";
+
  $("home").classList.add("hidden");
  $("detail").classList.remove("hidden");
  $("matchTitle").textContent=home+" - "+away;
- $("prediction").innerHTML='<div class="empty">Tahmin hesaplanıyor...</div>';
+
+ $("prediction").innerHTML=
+  '<div class="empty">Tahmin hesaplanıyor...</div>';
+
+ currentPrediction=null;
+ simulationOpen=false;
+
  try{
-  const p=await api(`/prediction/${encodeURIComponent(id)}`);
+  const p=await api(
+   `/prediction/${encodeURIComponent(id)}`
+  );
+
+  currentPrediction=p;
   renderPrediction(p);
+
  }catch(error){
-  $("prediction").innerHTML='<div class="error">Tahmin alınamadı. Maç verilerini kontrol et.</div>';
+  $("prediction").innerHTML=
+   '<div class="error">Tahmin alınamadı. Maç verilerini kontrol et.</div>';
  }
 }
 
 function renderPrediction(p){
  const markets=p.markets||{};
+
  const rows=[
   ["Ev sahibi kazanır",markets.home_win],
   ["Beraberlik",markets.draw],
@@ -175,45 +250,165 @@ function renderPrediction(p){
   ["İlk Yarı 0,5 Üst",markets.first_half_over_0_5]
  ];
 
- let html=`
-  <div class="simulation">
-   <div class="simulation-title">100.000 SİMÜLASYON SONUCU</div>
-   <div class="simulation-count">100.000</div>
-   <div class="simulation-info">Monte Carlo Tahmin Motoru • Sürüm 8.0</div>
-  </div>
-  <div class="title">Bahis tahminleri</div>`;
+ let html='<div class="title">Bahis tahminleri</div>';
 
  rows.forEach(([name,value])=>{
   if(value===undefined||value===null)return;
+
   html+=`
    <div class="market">
     <span>${name}</span>
-    <span class="percent">%${Math.round(Number(value)*10)/10}</span>
+    <span class="percent">%${Number(value).toFixed(1)}</span>
    </div>`;
  });
 
  const score=p.predicted_score||p.score||"-";
+
  html+=`
   <div class="scorebox" style="margin-top:18px">
    <div class="muted">TAHMİNİ MAÇ SKORU</div>
    <div class="bigscore">${escapeHTML(score)}</div>
-  </div>`;
+  </div>
+
+  <button class="simulation-button" onclick="toggleSimulation()">
+   ${simulationOpen?"▲ SİMÜLASYONU GİZLE":"▾ SİMÜLASYON SONUÇLARINI GÖR"}
+  </button>
+
+  <div id="simulationPanel" class="${simulationOpen?"":"hidden"}">
+   ${simulationOpen?simulationHTML(p):""}
+  </div>
+ `;
 
  if(!rows.some(r=>r[1]!==undefined&&r[1]!==null)){
   html='<div class="empty">Bahis yüzdeleri henüz mevcut değil.</div>'+html;
  }
+
  $("prediction").innerHTML=html;
+}
+
+function toggleSimulation(){
+ if(!currentPrediction)return;
+
+ simulationOpen=!simulationOpen;
+
+ const panel=$("simulationPanel");
+ const button=document.querySelector(".simulation-button");
+
+ if(simulationOpen){
+  panel.innerHTML=simulationHTML(currentPrediction);
+  panel.classList.remove("hidden");
+  button.textContent="▲ SİMÜLASYONU GİZLE";
+ }else{
+  panel.classList.add("hidden");
+  button.textContent="▾ SİMÜLASYON SONUÇLARINI GÖR";
+ }
+}
+
+function simulationHTML(p){
+ const count=Number(p.simulations||0);
+ const top=p.top_scores||[];
+ const model=p.model||{};
+
+ let html=`
+  <div class="simulation-panel">
+
+   <div class="simulation-head">
+    <div class="simulation-info">MONTE CARLO TAHMİN MOTORU</div>
+    <div class="simulation-count">
+     ${count.toLocaleString("tr-TR")}
+    </div>
+    <div class="simulation-info">
+     Gerçekleştirilen skor simülasyonu
+    </div>
+   </div>
+
+   <div class="title">EN ÇOK ÇIKAN 5 SKOR</div>
+ `;
+
+ if(top.length){
+  const maxCount=Math.max(...top.map(x=>Number(x.count||0)),1);
+
+  top.forEach(item=>{
+   const score=escapeHTML(item.score);
+   const times=Number(item.count||0);
+   const percentage=Number(item.percentage||0);
+   const width=Math.min(100,times/maxCount*100);
+
+   html+=`
+    <div class="sim-score">
+     <div style="flex:1">
+      <strong>${score}</strong>
+      <div class="sim-bar">
+       <div class="sim-fill" style="width:${width}%"></div>
+      </div>
+     </div>
+     <div style="text-align:right">
+      <strong>${times.toLocaleString("tr-TR")} kez</strong>
+      <div class="muted">%${percentage.toFixed(2)}</div>
+     </div>
+    </div>`;
+  });
+
+ }else{
+  html+='<div class="empty">Skor dağılımı bulunamadı.</div>';
+ }
+
+ html+=`
+   <div class="title" style="margin-top:22px">
+    GOL BEKLENTİLERİ
+   </div>
+
+   <div class="model-item">
+    <span>Ev sahibi gol beklentisi</span>
+    <span class="model-value">
+     ${model.home_expected_goals??"-"}
+    </span>
+   </div>
+
+   <div class="model-item">
+    <span>Deplasman gol beklentisi</span>
+    <span class="model-value">
+     ${model.away_expected_goals??"-"}
+    </span>
+   </div>
+
+   <div class="model-item">
+    <span>Ev sahibi geçmiş maç sayısı</span>
+    <span class="model-value">
+     ${model.home_matches_used??"-"}
+    </span>
+   </div>
+
+   <div class="model-item">
+    <span>Deplasman geçmiş maç sayısı</span>
+    <span class="model-value">
+     ${model.away_matches_used??"-"}
+    </span>
+   </div>
+
+   <div class="simulation-info" style="margin-top:15px;text-align:center">
+    Model sürümü: ${escapeHTML(model.version||"-")}
+   </div>
+
+  </div>
+ `;
+
+ return html;
 }
 
 function goBack(){
  $("detail").classList.add("hidden");
  $("home").classList.remove("hidden");
+ currentPrediction=null;
+ simulationOpen=false;
 }
 
 $("search").addEventListener("input",renderMatches);
 $("league").addEventListener("change",loadMatches);
 $("date").addEventListener("change",loadMatches);
+
 loadMatches();
 </script>
+
 </body>
 </html>
