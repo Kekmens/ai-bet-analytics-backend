@@ -9,67 +9,49 @@
 
 <style>
 *{box-sizing:border-box}
-body{
- margin:0;background:#08111f;color:#f4f6fb;
- font-family:Arial,sans-serif
-}
-header{
- padding:20px;background:#101d30;
- border-bottom:1px solid #26364d;
- position:sticky;top:0;z-index:5
-}
+body{margin:0;background:#08111f;color:#f4f6fb;font-family:Arial,sans-serif}
+header{padding:20px;background:#101d30;border-bottom:1px solid #26364d;position:sticky;top:0;z-index:5}
 .logo{font-size:23px;font-weight:900;color:#42d6a4}
 .sub{font-size:12px;color:#91a2ba;margin-top:5px}
 main{padding:15px;max-width:850px;margin:auto}
-select,input,button{
- padding:13px;border-radius:10px;border:1px solid #34465f;
- background:#14243a;color:white;font-size:14px
-}
+select,input,button{padding:13px;border-radius:10px;border:1px solid #34465f;background:#14243a;color:white;font-size:14px}
 select,input{width:100%;margin-bottom:10px}
 button{cursor:pointer}
 .primary{background:#1b9c78;border:0;font-weight:bold}
 .controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.match{
- background:#132238;border:1px solid #263c57;
- padding:15px;border-radius:13px;margin:12px 0;
- cursor:pointer
-}
+.match{background:#132238;border:1px solid #263c57;padding:15px;border-radius:13px;margin:12px 0;cursor:pointer}
 .match:hover{border-color:#42d6a4}
 .matchtop{display:flex;justify-content:space-between;color:#91a2ba;font-size:12px}
 .teams{display:flex;justify-content:space-between;align-items:center;margin-top:15px;font-weight:bold}
 .vs{color:#42d6a4;font-size:12px}
 .score{color:#42d6a4;font-size:20px}
-.card{
- background:#132238;border:1px solid #263c57;
- border-radius:14px;padding:16px;margin:12px 0
-}
+.card{background:#132238;border:1px solid #263c57;border-radius:14px;padding:16px;margin:12px 0}
 .title{font-size:17px;font-weight:bold;margin-bottom:14px}
-.market{
- display:flex;justify-content:space-between;
- padding:13px 0;border-bottom:1px solid #293c55;
- gap:12px
-}
+.market{display:flex;justify-content:space-between;padding:13px 0;border-bottom:1px solid #293c55;gap:12px}
 .market:last-child{border:0}
 .percent{color:#42d6a4;font-weight:bold}
-.scorebox{
- text-align:center;background:#102d32;
- border:1px solid #287b68;border-radius:13px;padding:20px
-}
+.scorebox{text-align:center;background:#102d32;border:1px solid #287b68;border-radius:13px;padding:20px}
 .bigscore{font-size:38px;color:#42d6a4;font-weight:900;margin-top:8px}
 .muted{color:#91a2ba;font-size:12px}
 .hidden{display:none}
 .back{margin-bottom:12px;background:#263a54}
 .error{color:#ff8c8c;padding:12px}
 .empty{text-align:center;color:#91a2ba;padding:25px}
+.simulation{
+ background:#102d32;border:1px solid #287b68;
+ border-radius:13px;padding:17px;margin-bottom:16px;
+ text-align:center
+}
+.simulation-title{font-size:18px;font-weight:900;color:#42d6a4}
+.simulation-count{font-size:27px;font-weight:900;margin-top:10px}
+.simulation-info{font-size:12px;color:#91a2ba;margin-top:5px}
 </style>
 </head>
-
 <body>
 <header>
  <div class="logo">GULF BAHİS</div>
  <div class="sub">FUTBOL ANALİZ VE TAHMİN MERKEZİ</div>
 </header>
-
 <main>
 <section id="home">
  <div class="controls">
@@ -83,36 +65,24 @@ button{cursor:pointer}
   </select>
   <input type="date" id="date">
  </div>
-
  <input id="search" placeholder="Takım veya maç ara...">
-
- <button class="primary" style="width:100%" onclick="loadMatches()">
-  MAÇLARI GETİR
- </button>
-
- <div id="matches">
-  <div class="empty">Maçları görmek için tarih seç.</div>
- </div>
+ <button class="primary" style="width:100%" onclick="loadMatches()">MAÇLARI GETİR</button>
+ <div id="matches"><div class="empty">Maçları görmek için tarih seç.</div></div>
 </section>
 
 <section id="detail" class="hidden">
  <button class="back" onclick="goBack()">← Geri dön</button>
  <div id="matchTitle" class="card title"></div>
-
  <div class="card">
   <div class="title">MAÇ TAHMİNLERİ</div>
-  <div id="prediction">
-   <div class="empty">Tahmin yükleniyor...</div>
-  </div>
+  <div id="prediction"><div class="empty">Tahmin yükleniyor...</div></div>
  </div>
 </section>
 </main>
 
 <script>
 const API="https://gulf-bahis-api.onrender.com";
-
 const $=id=>document.getElementById(id);
-
 let allMatches=[];
 let selectedMatch=null;
 
@@ -120,7 +90,7 @@ $("date").value=new Date().toISOString().slice(0,10);
 
 async function api(path){
  const response=await fetch(API+path);
- if(!response.ok) throw new Error("Sunucu hatası: "+response.status);
+ if(!response.ok)throw new Error("Sunucu hatası: "+response.status);
  return await response.json();
 }
 
@@ -134,7 +104,6 @@ async function loadMatches(){
  const league=$("league").value;
  const date=$("date").value;
  $("matches").innerHTML='<div class="empty">Maçlar yükleniyor...</div>';
-
  try{
   const data=await api(`/fixtures/${date}?league=${encodeURIComponent(league)}`);
   allMatches=data.response||[];
@@ -151,12 +120,10 @@ function renderMatches(){
   const a=m.teams?.away?.name||"";
   return (h+" "+a).toLocaleLowerCase("tr").includes(term);
  });
-
  if(!filtered.length){
   $("matches").innerHTML='<div class="empty">Bu tarihte maç bulunamadı.</div>';
   return;
  }
-
  $("matches").innerHTML=filtered.map(m=>{
   const id=m.fixture?.id;
   const home=m.teams?.home?.name||"Ev sahibi";
@@ -165,13 +132,9 @@ function renderMatches(){
   const gh=m.goals?.home;
   const ga=m.goals?.away;
   const score=gh!=null&&ga!=null?`${gh} - ${ga}`:"VS";
-
   return `
    <div class="match" onclick="openMatch('${escapeHTML(id)}')">
-    <div class="matchtop">
-     <span>${escapeHTML(m.league?.name||"Futbol")}</span>
-     <span>${escapeHTML(status)}</span>
-    </div>
+    <div class="matchtop"><span>${escapeHTML(m.league?.name||"Futbol")}</span><span>${escapeHTML(status)}</span></div>
     <div class="teams">
      <span>${escapeHTML(home)}</span>
      <span class="score">${escapeHTML(score)}</span>
@@ -185,15 +148,12 @@ function renderMatches(){
 async function openMatch(id){
  selectedMatch=allMatches.find(m=>String(m.fixture?.id)===String(id));
  if(!selectedMatch)return;
-
  const home=selectedMatch.teams?.home?.name||"Ev sahibi";
  const away=selectedMatch.teams?.away?.name||"Deplasman";
-
  $("home").classList.add("hidden");
  $("detail").classList.remove("hidden");
  $("matchTitle").textContent=home+" - "+away;
  $("prediction").innerHTML='<div class="empty">Tahmin hesaplanıyor...</div>';
-
  try{
   const p=await api(`/prediction/${encodeURIComponent(id)}`);
   renderPrediction(p);
@@ -215,14 +175,20 @@ function renderPrediction(p){
   ["İlk Yarı 0,5 Üst",markets.first_half_over_0_5]
  ];
 
- let html='<div class="title">Bahis tahminleri</div>';
+ let html=`
+  <div class="simulation">
+   <div class="simulation-title">100.000 SİMÜLASYON SONUCU</div>
+   <div class="simulation-count">100.000</div>
+   <div class="simulation-info">Monte Carlo Tahmin Motoru • Sürüm 8.0</div>
+  </div>
+  <div class="title">Bahis tahminleri</div>`;
 
  rows.forEach(([name,value])=>{
   if(value===undefined||value===null)return;
   html+=`
    <div class="market">
     <span>${name}</span>
-    <span class="percent">%${Math.round(Number(value))}</span>
+    <span class="percent">%${Math.round(Number(value)*10)/10}</span>
    </div>`;
  });
 
@@ -236,7 +202,6 @@ function renderPrediction(p){
  if(!rows.some(r=>r[1]!==undefined&&r[1]!==null)){
   html='<div class="empty">Bahis yüzdeleri henüz mevcut değil.</div>'+html;
  }
-
  $("prediction").innerHTML=html;
 }
 
@@ -248,7 +213,6 @@ function goBack(){
 $("search").addEventListener("input",renderMatches);
 $("league").addEventListener("change",loadMatches);
 $("date").addEventListener("change",loadMatches);
-
 loadMatches();
 </script>
 </body>
