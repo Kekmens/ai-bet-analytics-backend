@@ -1,22 +1,21 @@
 
 import os
 import math
-import asyncio
+import random
+from collections import Counter
 from datetime import datetime
+import asyncio
 
 import httpx
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 # ==========================================
-# GULF BAHIS 7.0
-# API NINJAS - FOOTBALL PREDICTION
+# GULF BAHIS 8.0
+# 100.000 MONTE CARLO SIMULATION
 # ==========================================
 
-app = FastAPI(
-    title="GULF BAHIS",
-    version="7.0.0"
-)
+app = FastAPI(title="GULF BAHIS", version="8.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -28,6 +27,7 @@ app.add_middleware(
 
 API_KEY = os.getenv("API_NINJAS_KEY")
 BASE_URL = "https://api.api-ninjas.com/v1"
+SIMULATIONS = 100000
 
 LEAGUES = {
     "superlig": "Türkiye Süper Lig",
@@ -40,14 +40,14 @@ LEAGUES = {
 
 
 # ==========================================
-# API CONNECTION
+# API NINJAS
 # ==========================================
 
 async def ninjas_get(endpoint, params=None):
     if not API_KEY:
         raise HTTPException(
             status_code=500,
-            detail="API Ninjas anahtarı tanımlı değil."
+            detail="API_NINJAS_KEY tanımlı değil."
         )
 
     try:
@@ -61,8 +61,7 @@ async def ninjas_get(endpoint, params=None):
         if response.status_code != 200:
             raise HTTPException(
                 status_code=response.status_code,
-                detail="API Ninjas veri hatası: " +
-                response.text[:250]
+                detail="API Ninjas hatası: " + response.text[:250]
             )
 
         data = response.json()
@@ -76,15 +75,9 @@ async def ninjas_get(endpoint, params=None):
         return data
 
     except httpx.TimeoutException:
-        raise HTTPException(
-            status_code=504,
-            detail="API zaman aşımına uğradı."
-        )
+        raise HTTPException(status_code=504, detail="API zaman aşımı.")
     except httpx.RequestError:
-        raise HTTPException(
-            status_code=502,
-            detail="API bağlantı hatası."
-        )
+        raise HTTPException(status_code=502, detail="API bağlantı hatası.")
 
 
 # ==========================================
@@ -94,45 +87,33 @@ async def ninjas_get(endpoint, params=None):
 def normalize_match(match):
     home = match.get("home_team") or {}
     away = match.get("away_team") or {}
-
     status = match.get("status", "scheduled")
-
-    status_short = {
-        "scheduled": "NS",
-        "in_progress": "LIVE",
-        "final": "FT",
-        "postponed": "PST",
-        "canceled": "CANC",
-        "suspended": "SUSP",
-        "delayed": "DEL"
-    }.get(status, status)
 
     return {
         "fixture": {
             "id": match.get("game_id"),
             "date": match.get("start_time") or match.get("date"),
             "status": {
-                "short": status_short,
+                "short": {
+                    "scheduled": "NS",
+                    "in_progress": "LIVE",
+                    "final": "FT"
+                }.get(status, status),
                 "long": status
             }
         },
         "league": {
             "id": match.get("league"),
-            "name": LEAGUES.get(
-                match.get("league"),
-                match.get("league", "")
-            )
+            "name": LEAGUES.get(match.get("league"), match.get("league", ""))
         },
         "teams": {
             "home": {
                 "id": home.get("team_id"),
-                "name": home.get("name"),
-                "logo": None
+                "name": home.get("name")
             },
             "away": {
                 "id": away.get("team_id"),
-                "name": away.get("name"),
-                "logo": None
+                "name": away.get("name")
             }
         },
         "goals": {
@@ -150,9 +131,9 @@ def normalize_match(match):
 async def home():
     return {
         "app": "GULF BAHIS",
-        "version": "7.0.0",
+        "version": "8.0.0",
         "status": "active",
-        "provider": "API Ninjas"
+        "simulation": SIMULATIONS
     }
 
 
@@ -184,10 +165,7 @@ async def get_fixtures(
     league: str = Query(default="superlig")
 ):
     if league not in LEAGUES:
-        raise HTTPException(
-            status_code=400,
-            detail="Geçersiz lig."
-        )
+        raise HTTPException(status_code=400, detail="Geçersiz lig.")
 
     try:
         datetime.strptime(match_date, "%Y-%m-%d")
@@ -199,17 +177,11 @@ async def get_fixtures(
 
     data = await ninjas_get(
         "soccermatches",
-        {
-            "league": league,
-            "date": match_date
-        }
+        {"league": league, "date": match_date}
     )
 
     return {
-        "response": [
-            normalize_match(item)
-            for item in data
-        ],
+        "response": [normalize_match(x) for x in data],
         "results": len(data)
     }
 
@@ -222,19 +194,10 @@ async def get_fixture(fixture_id: str):
     )
 
     if not data:
-        raise HTTPException(
-            status_code=404,
-            detail="Maç bulunamadı."
-        )
+        raise HTTPException(status_code=404, detail="Maç bulunamadı.")
 
-    return {
-        "response": [normalize_match(data[0])]
-    }
+    return {"response": [normalize_match(data[0])]}
 
-
-# ==========================================
-# TEAM MATCHES
-# ==========================================
 
 @app.get("/team/{team_id}/matches")
 async def team_matches(team_id: str):
@@ -243,101 +206,47 @@ async def team_matches(team_id: str):
         {"team": team_id}
     )
 
-    return {
-        "response": [
-            normalize_match(item)
-            for item in data
-        ]
-    }
+    return {"response": [normalize_match(x) for x in data]}
 
-
-# ==========================================
-# STANDINGS
-# ==========================================
 
 @app.get("/standings/{league}")
 async def standings(league: str):
     if league not in LEAGUES:
-        raise HTTPException(
-            status_code=400,
-            detail="Geçersiz lig."
-        )
+        raise HTTPException(status_code=400, detail="Geçersiz lig.")
 
     data = await ninjas_get(
         "soccerstandings",
         {"league": league}
     )
-
     return {"response": data}
 
-
-# ==========================================
-# CLUBS
-# ==========================================
 
 @app.get("/clubs/{league}")
 async def clubs(league: str):
     if league not in LEAGUES:
-        raise HTTPException(
-            status_code=400,
-            detail="Geçersiz lig."
-        )
+        raise HTTPException(status_code=400, detail="Geçersiz lig.")
 
     data = await ninjas_get(
         "soccerclubs",
         {"league": league}
     )
-
     return {"response": data}
 
 
 # ==========================================
-# POISSON CALCULATION
-# ==========================================
-
-def poisson(goals, expected):
-    return (
-        math.exp(-expected)
-        * expected ** goals
-        / math.factorial(goals)
-    )
-
-
-def probability_table(home_expected, away_expected):
-    table = {}
-
-    for h in range(10):
-        for a in range(10):
-            table[(h, a)] = (
-                poisson(h, home_expected)
-                * poisson(a, away_expected)
-            )
-
-    total = sum(table.values())
-
-    if total > 0:
-        table = {
-            score: value / total
-            for score, value in table.items()
-        }
-
-    return table
-
-
-# ==========================================
-# TEAM STATISTICS
+# TEAM FORM
 # ==========================================
 
 def get_team_stats(matches, team_id):
     completed = [
-        match for match in matches
-        if match.get("status") == "final"
-        and match.get("home_score") is not None
-        and match.get("away_score") is not None
+        m for m in matches
+        if m.get("status") == "final"
+        and m.get("home_score") is not None
+        and m.get("away_score") is not None
     ]
 
     completed.sort(
-        key=lambda x: x.get("date") or "",
+        key=lambda x: str(x.get("start_time") or x.get("date") or ""),
         reverse=True
     )
 
@@ -345,15 +254,10 @@ def get_team_stats(matches, team_id):
 
     scored = []
     conceded = []
-    first_half_scored = []
-    first_half_conceded = []
 
     for match in completed:
         home = match.get("home_team") or {}
         away = match.get("away_team") or {}
-
-        home_id = str(home.get("team_id", ""))
-        away_id = str(away.get("team_id", ""))
 
         try:
             hs = int(match["home_score"])
@@ -361,25 +265,13 @@ def get_team_stats(matches, team_id):
         except (ValueError, TypeError, KeyError):
             continue
 
-        period_scores = match.get("period_scores") or {}
-        home_periods = period_scores.get("home") or []
-        away_periods = period_scores.get("away") or []
-
-        if home_id == str(team_id):
+        if str(home.get("team_id")) == str(team_id):
             scored.append(hs)
             conceded.append(aws)
 
-            if len(home_periods) >= 1 and len(away_periods) >= 1:
-                first_half_scored.append(home_periods[0])
-                first_half_conceded.append(away_periods[0])
-
-        elif away_id == str(team_id):
+        elif str(away.get("team_id")) == str(team_id):
             scored.append(aws)
             conceded.append(hs)
-
-            if len(home_periods) >= 1 and len(away_periods) >= 1:
-                first_half_scored.append(away_periods[0])
-                first_half_conceded.append(home_periods[0])
 
     if len(scored) < 3:
         raise HTTPException(
@@ -387,131 +279,128 @@ def get_team_stats(matches, team_id):
             detail="Tahmin için yeterli tamamlanmış maç verisi yok."
         )
 
-    games = len(scored)
-
     return {
-        "scored": sum(scored) / games,
-        "conceded": sum(conceded) / games,
-        "first_scored": (
-            sum(first_half_scored) / len(first_half_scored)
-            if first_half_scored else None
-        ),
-        "first_conceded": (
-            sum(first_half_conceded) / len(first_half_conceded)
-            if first_half_conceded else None
-        ),
-        "games": games
+        "scored": sum(scored) / len(scored),
+        "conceded": sum(conceded) / len(conceded),
+        "games": len(scored)
     }
 
 
 # ==========================================
-# MARKET PROBABILITIES
+# POISSON GOAL DISTRIBUTION
 # ==========================================
 
-def calculate_markets(home_stats, away_stats):
-    home_expected = (
-        home_stats["scored"] + away_stats["conceded"]
-    ) / 2
+def poisson_distribution(expected):
+    probabilities = []
 
-    away_expected = (
-        away_stats["scored"] + home_stats["conceded"]
-    ) / 2
+    for goals in range(13):
+        probability = (
+            math.exp(-expected)
+            * expected ** goals
+            / math.factorial(goals)
+        )
+        probabilities.append(probability)
 
-    # Ev sahibi avantajı
-    home_expected *= 1.08
+    total = sum(probabilities)
 
-    home_expected = max(0.10, min(home_expected, 5))
-    away_expected = max(0.10, min(away_expected, 5))
+    return [p / total for p in probabilities]
 
-    table = probability_table(
-        home_expected,
-        away_expected
+
+# ==========================================
+# 100.000 MATCH SIMULATION
+# ==========================================
+
+def simulate_match(home_expected, away_expected):
+    home_distribution = poisson_distribution(home_expected)
+    away_distribution = poisson_distribution(away_expected)
+
+    first_home_distribution = poisson_distribution(
+        max(0.05, home_expected * 0.45)
+    )
+    first_away_distribution = poisson_distribution(
+        max(0.05, away_expected * 0.45)
     )
 
-    home_win = sum(
-        p for (h, a), p in table.items() if h > a
+    home_goals = random.choices(
+        range(13),
+        weights=home_distribution,
+        k=SIMULATIONS
     )
 
-    draw = sum(
-        p for (h, a), p in table.items() if h == a
+    away_goals = random.choices(
+        range(13),
+        weights=away_distribution,
+        k=SIMULATIONS
     )
 
-    away_win = sum(
-        p for (h, a), p in table.items() if h < a
+    first_home_goals = random.choices(
+        range(13),
+        weights=first_home_distribution,
+        k=SIMULATIONS
     )
 
-    over_25 = sum(
-        p for (h, a), p in table.items() if h + a >= 3
+    first_away_goals = random.choices(
+        range(13),
+        weights=first_away_distribution,
+        k=SIMULATIONS
     )
 
-    under_25 = sum(
-        p for (h, a), p in table.items() if h + a <= 2
-    )
+    home_wins = 0
+    draws = 0
+    away_wins = 0
+    over_25 = 0
+    under_25 = 0
+    btts_yes = 0
+    first_over = 0
 
-    btts_yes = sum(
-        p for (h, a), p in table.items() if h >= 1 and a >= 1
-    )
+    scores = Counter()
 
-    btts_no = 1 - btts_yes
+    for i in range(SIMULATIONS):
+        h = home_goals[i]
+        a = away_goals[i]
 
-    # İlk yarı gol beklentisi:
-    # Gerçek ilk yarı verileri varsa kullanılır.
-    # Yoksa toplam gol beklentisinin %45'i kullanılır.
-    if (
-        home_stats["first_scored"] is not None
-        and away_stats["first_conceded"] is not None
-    ):
-        first_home = (
-            home_stats["first_scored"]
-            + away_stats["first_conceded"]
-        ) / 2
-    else:
-        first_home = home_expected * 0.45
+        scores[(h, a)] += 1
 
-    if (
-        away_stats["first_scored"] is not None
-        and home_stats["first_conceded"] is not None
-    ):
-        first_away = (
-            away_stats["first_scored"]
-            + home_stats["first_conceded"]
-        ) / 2
-    else:
-        first_away = away_expected * 0.45
+        if h > a:
+            home_wins += 1
+        elif h == a:
+            draws += 1
+        else:
+            away_wins += 1
 
-    first_total = max(
-        0.05,
-        min(first_home + first_away, 5)
-    )
+        if h + a >= 3:
+            over_25 += 1
+        else:
+            under_25 += 1
 
-    first_half_over = 1 - math.exp(-first_total)
+        if h > 0 and a > 0:
+            btts_yes += 1
 
-    best_score = max(
-        table,
-        key=table.get
-    )
+        if first_home_goals[i] + first_away_goals[i] >= 1:
+            first_over += 1
+
+    best_score = scores.most_common(1)[0][0]
+
+    def percentage(value):
+        return round(value / SIMULATIONS * 100, 1)
 
     return {
         "markets": {
-            "home_win": round(home_win * 100, 1),
-            "draw": round(draw * 100, 1),
-            "away_win": round(away_win * 100, 1),
-            "over_2_5": round(over_25 * 100, 1),
-            "under_2_5": round(under_25 * 100, 1),
-            "btts_yes": round(btts_yes * 100, 1),
-            "btts_no": round(btts_no * 100, 1),
-            "first_half_over_0_5": round(
-                first_half_over * 100, 1
-            )
+            "home_win": percentage(home_wins),
+            "draw": percentage(draws),
+            "away_win": percentage(away_wins),
+            "over_2_5": percentage(over_25),
+            "under_2_5": percentage(under_25),
+            "btts_yes": percentage(btts_yes),
+            "btts_no": percentage(SIMULATIONS - btts_yes),
+            "first_half_over_0_5": percentage(first_over)
         },
-        "predicted_score": (
-            f"{best_score[0]} - {best_score[1]}"
-        )
+        "predicted_score": f"{best_score[0]} - {best_score[1]}"
     }
 
 
 # ==========================================
-# MATCH PREDICTION
+# PREDICTION ENDPOINT
 # ==========================================
 
 @app.get("/prediction/{fixture_id}")
@@ -522,10 +411,7 @@ async def match_prediction(fixture_id: str):
     )
 
     if not fixture_data:
-        raise HTTPException(
-            status_code=404,
-            detail="Maç bulunamadı."
-        )
+        raise HTTPException(status_code=404, detail="Maç bulunamadı.")
 
     match = fixture_data[0]
 
@@ -553,33 +439,33 @@ async def match_prediction(fixture_id: str):
     home_data, away_data = await asyncio.gather(
         ninjas_get(
             "soccermatches",
-            {
-                "team": home_id,
-                "status": "final"
-            }
+            {"team": home_id, "status": "final"}
         ),
         ninjas_get(
             "soccermatches",
-            {
-                "team": away_id,
-                "status": "final"
-            }
+            {"team": away_id, "status": "final"}
         )
     )
 
-    home_stats = get_team_stats(
-        home_data,
-        home_id
-    )
+    home_stats = get_team_stats(home_data, home_id)
+    away_stats = get_team_stats(away_data, away_id)
 
-    away_stats = get_team_stats(
-        away_data,
-        away_id
-    )
+    home_expected = (
+        home_stats["scored"] + away_stats["conceded"]
+    ) / 2
 
-    result = calculate_markets(
-        home_stats,
-        away_stats
+    away_expected = (
+        away_stats["scored"] + home_stats["conceded"]
+    ) / 2
+
+    home_expected *= 1.08
+
+    home_expected = max(0.10, min(home_expected, 5))
+    away_expected = max(0.10, min(away_expected, 5))
+
+    result = simulate_match(
+        home_expected,
+        away_expected
     )
 
     return {
@@ -601,21 +487,11 @@ async def live_matches():
     }
 
 
-# ==========================================
-# NOT AVAILABLE
-# ==========================================
-
 @app.get("/fixture/{fixture_id}/statistics")
 async def fixture_statistics(fixture_id: str):
-    return {
-        "response": [],
-        "message": "İstatistik verisi mevcut değil."
-    }
+    return {"response": []}
 
 
 @app.get("/fixture/{fixture_id}/lineups")
 async def fixture_lineups(fixture_id: str):
-    return {
-        "response": [],
-        "message": "Kadro verisi mevcut değil."
-    }
+    return {"response": []}
