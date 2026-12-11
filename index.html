@@ -1,63 +1,255 @@
-<!doctype html>
+
+<!DOCTYPE html>
 <html lang="tr">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#08111f"><title>GULF BAHİS | Maç Merkezi</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#08111f">
+<title>GULF BAHİS | Maç Merkezi</title>
+
 <style>
-:root{--bg:#08111f;--panel:#101d30;--panel2:#14243a;--line:#263850;--text:#edf4ff;--muted:#91a4bd;--gold:#e7bd69}
-*{box-sizing:border-box}body{margin:0;color:var(--text);background:radial-gradient(900px 500px at 90% -10%,#1c3656 0%,transparent 60%),var(--bg);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-.wrap{width:min(1120px,100%);margin:auto;padding:22px 18px 56px}header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:26px}
-.brand{display:flex;align-items:center;gap:12px}.mark{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;color:#101827;background:linear-gradient(145deg,#f3d48f,#b98237);font-weight:900;font-size:19px}
-h1{margin:0;font-size:19px;letter-spacing:2px}.sub{color:var(--muted);font-size:11px;letter-spacing:1.6px}.status{border:1px solid #285a4b;color:#8ce5bd;background:#102b27;padding:7px 11px;border-radius:99px;font-size:12px}
-.hero{padding:24px;border:1px solid var(--line);border-radius:22px;background:linear-gradient(120deg,rgba(24,43,66,.96),rgba(14,26,43,.96));margin-bottom:18px}.eyebrow{color:var(--gold);font-size:11px;letter-spacing:2px;font-weight:700}
-.hero h2{margin:8px 0 5px;font-size:clamp(25px,5vw,36px);line-height:1.15}.hero p,.muted{color:var(--muted)}
-.toolbar,.tabs{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:18px 0}input,button{font:inherit}
-input[type=date],button{color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:11px 14px;min-height:44px}
-button{cursor:pointer}button.primary{color:#172033;background:var(--gold);border-color:var(--gold);font-weight:800}button:disabled{opacity:.5}
-.grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(280px,.85fr);gap:16px;align-items:start}.card{background:rgba(16,29,48,.94);border:1px solid var(--line);border-radius:18px;overflow:hidden}
-.cardhead{padding:16px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:10px}.cardhead h3{margin:0;font-size:15px}
-.matches{padding:8px}.match{width:100%;display:block;text-align:left;background:transparent;border:1px solid transparent;padding:13px;border-radius:13px;margin:2px 0;min-height:0}
-.match.active,.match:hover{background:#172a43;border-color:#35506e}.matchtop{display:flex;justify-content:space-between;gap:10px;color:var(--muted);font-size:11px;margin-bottom:8px}
-.teams{display:grid;grid-template-columns:1fr auto;gap:5px 12px}.team{font-weight:650;overflow-wrap:anywhere}.score{grid-column:2;grid-row:1/span 2;text-align:right;font-size:17px;font-weight:800;color:var(--gold);align-self:center}
-.detailbody{padding:16px 18px}.detailtitle{font-size:18px;font-weight:800;margin:0 0 4px}.tabs button{min-height:36px;padding:7px 10px;font-size:12px}.tabs button.active{border-color:var(--gold);color:var(--gold)}
-pre{white-space:pre-wrap;word-break:break-word;background:#091523;border:1px solid var(--line);border-radius:12px;padding:12px;color:#c7d8ed;max-height:340px;overflow:auto}
-.empty{padding:28px 18px;text-align:center;color:var(--muted)}.error{color:#ffb1b1}.notice{margin-top:16px;padding:13px 15px;border:1px solid #51452c;background:#211d15;border-radius:13px;color:#e8d5ad;font-size:12px}
-@media(max-width:760px){.grid{grid-template-columns:1fr}.wrap{padding:16px 13px 40px}.hero{padding:20px}}
-</style></head>
-<body><main class="wrap">
-<header><div class="brand"><div class="mark">G</div><div><h1>GULF BAHİS</h1><div class="sub">FOOTBALL INTELLIGENCE</div></div></div><div class="status">● API bağlantı ekranı</div></header>
-<section class="hero"><div class="eyebrow">MAÇ MERKEZİ</div><h2>Veriye dayalı futbol takibi.</h2><p>Fikstürleri görüntüle, maç seç ve kadro/istatistik/tahmin verilerini ihtiyacın oldukça incele.</p></section>
-<div class="toolbar"><input id="matchDate" type="date" aria-label="Maç tarihi"><button class="primary" id="loadDate">Maçları getir</button><button id="loadLive">Canlı maçlar</button></div>
-<section class="grid"><div class="card"><div class="cardhead"><h3 id="listTitle">Maçlar</h3><span class="muted" id="matchCount">—</span></div><div class="matches" id="matches"><div class="empty">Maçlar yükleniyor…</div></div></div>
-<div class="card"><div class="cardhead"><h3>Maç detayları</h3><span class="muted" id="detailStatus">Maç seçilmedi</span></div><div class="detailbody" id="details"><p class="muted">Soldaki listeden bir maç seç.</p></div></div></section>
-<div class="notice"><strong>Bilgilendirme:</strong> Tahminler son 5 tamamlanmış maçın gol ortalamalarını kullanan istatistiksel bir modeldir; kesin sonuç veya bahis tavsiyesi değildir.</div>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#08111f;color:#f4f6fb;
+ font-family:Arial,sans-serif
+}
+header{
+ padding:20px;background:#101d30;
+ border-bottom:1px solid #26364d;
+ position:sticky;top:0;z-index:5
+}
+.logo{font-size:23px;font-weight:900;color:#42d6a4}
+.sub{font-size:12px;color:#91a2ba;margin-top:5px}
+main{padding:15px;max-width:850px;margin:auto}
+select,input,button{
+ padding:13px;border-radius:10px;border:1px solid #34465f;
+ background:#14243a;color:white;font-size:14px
+}
+select,input{width:100%;margin-bottom:10px}
+button{cursor:pointer}
+.primary{background:#1b9c78;border:0;font-weight:bold}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.match{
+ background:#132238;border:1px solid #263c57;
+ padding:15px;border-radius:13px;margin:12px 0;
+ cursor:pointer
+}
+.match:hover{border-color:#42d6a4}
+.matchtop{display:flex;justify-content:space-between;color:#91a2ba;font-size:12px}
+.teams{display:flex;justify-content:space-between;align-items:center;margin-top:15px;font-weight:bold}
+.vs{color:#42d6a4;font-size:12px}
+.score{color:#42d6a4;font-size:20px}
+.card{
+ background:#132238;border:1px solid #263c57;
+ border-radius:14px;padding:16px;margin:12px 0
+}
+.title{font-size:17px;font-weight:bold;margin-bottom:14px}
+.market{
+ display:flex;justify-content:space-between;
+ padding:13px 0;border-bottom:1px solid #293c55;
+ gap:12px
+}
+.market:last-child{border:0}
+.percent{color:#42d6a4;font-weight:bold}
+.scorebox{
+ text-align:center;background:#102d32;
+ border:1px solid #287b68;border-radius:13px;padding:20px
+}
+.bigscore{font-size:38px;color:#42d6a4;font-weight:900;margin-top:8px}
+.muted{color:#91a2ba;font-size:12px}
+.hidden{display:none}
+.back{margin-bottom:12px;background:#263a54}
+.error{color:#ff8c8c;padding:12px}
+.empty{text-align:center;color:#91a2ba;padding:25px}
+</style>
+</head>
+
+<body>
+<header>
+ <div class="logo">GULF BAHİS</div>
+ <div class="sub">FUTBOL ANALİZ VE TAHMİN MERKEZİ</div>
+</header>
+
+<main>
+<section id="home">
+ <div class="controls">
+  <select id="league">
+   <option value="superlig">Türkiye Süper Lig</option>
+   <option value="epl">İngiltere Premier Lig</option>
+   <option value="laliga">İspanya La Liga</option>
+   <option value="bundesliga">Almanya Bundesliga</option>
+   <option value="seriea">İtalya Serie A</option>
+   <option value="ligue1">Fransa Ligue 1</option>
+  </select>
+  <input type="date" id="date">
+ </div>
+
+ <input id="search" placeholder="Takım veya maç ara...">
+
+ <button class="primary" style="width:100%" onclick="loadMatches()">
+  MAÇLARI GETİR
+ </button>
+
+ <div id="matches">
+  <div class="empty">Maçları görmek için tarih seç.</div>
+ </div>
+</section>
+
+<section id="detail" class="hidden">
+ <button class="back" onclick="goBack()">← Geri dön</button>
+ <div id="matchTitle" class="card title"></div>
+
+ <div class="card">
+  <div class="title">MAÇ TAHMİNLERİ</div>
+  <div id="prediction">
+   <div class="empty">Tahmin yükleniyor...</div>
+  </div>
+ </div>
+</section>
 </main>
+
 <script>
-const API="https://gulf-bahis-api.onrender.com", $=id=>document.getElementById(id);
-let selected=null, dataCache=new Map(), predictionCache=new Map(), requestBusy=false;
-function localDate(){let d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
-$("matchDate").value=localDate();
-async function api(path){const r=await fetch(API+path);let d;try{d=await r.json()}catch{d={}}if(!r.ok)throw Error(d.detail?JSON.stringify(d.detail):"HTTP "+r.status);return d}
-function resp(d){return Array.isArray(d?.response)?d.response:[]}
-function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function time(m){let d=new Date(m?.fixture?.date);return isNaN(d)?"Saat yok":d.toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Istanbul"})}
-function renderMatches(items,title){$("listTitle").textContent=title;$("matchCount").textContent=items.length+" maç";$("matches").innerHTML="";
-if(!items.length){$("matches").innerHTML='<div class="empty">Bu tarihte maç bulunamadı.</div>';return}
-items.forEach(m=>{let id=m?.fixture?.id,{home,away}= {home:m?.teams?.home?.name||"Ev sahibi",away:m?.teams?.away?.name||"Deplasman"};let score=m?.goals?.home!=null&&m?.goals?.away!=null?m.goals.home+" - "+m.goals.away:"VS";
-let b=document.createElement("button");b.className="match";b.innerHTML=`<div class="matchtop"><span>${esc(m?.league?.name||"Lig")}</span><span>${esc(m?.fixture?.status?.short||"")} · ${time(m)}</span></div><div class="teams"><span class="team">${esc(home)}</span><span class="team">${esc(away)}</span><span class="score">${score}</span></div>`;
-b.onclick=()=>{document.querySelectorAll(".match").forEach(x=>x.classList.remove("active"));b.classList.add("active");selected={id,home,away};loadOverview()};$("matches").appendChild(b)})}
-async function loadDate(){let d=$("matchDate").value;if(!d||requestBusy)return;requestBusy=true;$("loadDate").disabled=$("loadLive").disabled=true;
-try{renderMatches(resp(await api("/fixtures/"+d)),"Maçlar • "+d)}catch(e){$("matches").innerHTML=`<div class="empty error">Maçlar alınamadı: ${esc(e.message)}</div>`}finally{requestBusy=false;$("loadDate").disabled=$("loadLive").disabled=false}}
-async function loadLive(){if(requestBusy)return;requestBusy=true;$("loadDate").disabled=$("loadLive").disabled=true;try{renderMatches(resp(await api("/live")),"Canlı maçlar")}catch(e){$("matches").innerHTML=`<div class="empty error">Canlı maçlar alınamadı: ${esc(e.message)}</div>`}finally{requestBusy=false;$("loadDate").disabled=$("loadLive").disabled=false}}
-function tabs(){return `<div class="tabs">${[["overview","Özet"],["prediction","Tahmin"],["lineups","Kadro"],["stats","İstatistik"]].map(([k,v])=>`<button data-tab="${k}">${v}</button>`).join("")}</div>`}
-function showShell(tab,body){$("details").innerHTML=`<p class="detailtitle">${esc(selected.home)} – ${esc(selected.away)}</p>${tabs()}${body}`;$("details").querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>loadTab(b.dataset.tab));$("details").querySelector(`[data-tab="${tab}"]`)?.classList.add("active")}
-async function loadOverview(){if(!selected)return;$("detailStatus").textContent="Yükleniyor…";showShell("overview",'<p class="muted">Maç özeti yükleniyor…</p>');try{let d=dataCache.get(selected.id);if(!d){d=await api("/fixture/"+selected.id);dataCache.set(selected.id,d)}let f=resp(d)[0];showShell("overview",`<p class="muted">Maç ID: ${selected.id} · ${esc(f?.fixture?.status?.long||"Durum bilgisi yok")}</p><h2 style="color:var(--gold)">${f?.goals?.home??"—"} - ${f?.goals?.away??"—"}</h2><p class="muted">Diğer veriler için ilgili sekmeye dokun.</p>`);$("detailStatus").textContent="Hazır"}catch(e){showShell("overview",`<p class="error">${esc(e.message)}</p>`);$("detailStatus").textContent="Hata"}}
-async function loadTab(tab){if(!selected)return;if(tab==="overview"){loadOverview();return}
-showShell(tab,'<p class="muted">Veri yükleniyor…</p>');$("detailStatus").textContent="Yükleniyor…";
-try{let body;
-if(tab==="prediction"){let d=predictionCache.get(selected.id);if(!d){d=await api("/prediction/"+selected.id);predictionCache.set(selected.id,d)}body=`<pre>${esc(JSON.stringify(d,null,2))}</pre>`}
-else{let path=tab==="lineups"?"/lineups":"/statistics";let key=selected.id+path;let d=dataCache.get(key);if(!d){d=await api("/fixture/"+selected.id+path);dataCache.set(key,d)}body=`<pre>${esc(JSON.stringify(d,null,2))}</pre>`}
-showShell(tab,body);$("detailStatus").textContent="Veri yüklendi";
-}catch(e){showShell(tab,`<p class="error">Veri alınamadı: ${esc(e.message)}</p>`);$("detailStatus").textContent="Hata"}}
-$("loadDate").onclick=loadDate;$("loadLive").onclick=loadLive;loadDate();
-</script></body></html>
+const API="https://gulf-bahis-api.onrender.com";
+
+const $=id=>document.getElementById(id);
+
+let allMatches=[];
+let selectedMatch=null;
+
+$("date").value=new Date().toISOString().slice(0,10);
+
+async function api(path){
+ const response=await fetch(API+path);
+ if(!response.ok) throw new Error("Sunucu hatası: "+response.status);
+ return await response.json();
+}
+
+function escapeHTML(value){
+ return String(value??"").replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ })[c]);
+}
+
+async function loadMatches(){
+ const league=$("league").value;
+ const date=$("date").value;
+ $("matches").innerHTML='<div class="empty">Maçlar yükleniyor...</div>';
+
+ try{
+  const data=await api(`/fixtures/${date}?league=${encodeURIComponent(league)}`);
+  allMatches=data.response||[];
+  renderMatches();
+ }catch(error){
+  $("matches").innerHTML='<div class="error">Maçlar yüklenemedi. Biraz sonra tekrar dene.</div>';
+ }
+}
+
+function renderMatches(){
+ const term=$("search").value.toLocaleLowerCase("tr");
+ const filtered=allMatches.filter(m=>{
+  const h=m.teams?.home?.name||"";
+  const a=m.teams?.away?.name||"";
+  return (h+" "+a).toLocaleLowerCase("tr").includes(term);
+ });
+
+ if(!filtered.length){
+  $("matches").innerHTML='<div class="empty">Bu tarihte maç bulunamadı.</div>';
+  return;
+ }
+
+ $("matches").innerHTML=filtered.map(m=>{
+  const id=m.fixture?.id;
+  const home=m.teams?.home?.name||"Ev sahibi";
+  const away=m.teams?.away?.name||"Deplasman";
+  const status=m.fixture?.status?.short||"";
+  const gh=m.goals?.home;
+  const ga=m.goals?.away;
+  const score=gh!=null&&ga!=null?`${gh} - ${ga}`:"VS";
+
+  return `
+   <div class="match" onclick="openMatch('${escapeHTML(id)}')">
+    <div class="matchtop">
+     <span>${escapeHTML(m.league?.name||"Futbol")}</span>
+     <span>${escapeHTML(status)}</span>
+    </div>
+    <div class="teams">
+     <span>${escapeHTML(home)}</span>
+     <span class="score">${escapeHTML(score)}</span>
+     <span>${escapeHTML(away)}</span>
+    </div>
+    <div class="muted" style="margin-top:12px">Tahminleri görmek için dokun</div>
+   </div>`;
+ }).join("");
+}
+
+async function openMatch(id){
+ selectedMatch=allMatches.find(m=>String(m.fixture?.id)===String(id));
+ if(!selectedMatch)return;
+
+ const home=selectedMatch.teams?.home?.name||"Ev sahibi";
+ const away=selectedMatch.teams?.away?.name||"Deplasman";
+
+ $("home").classList.add("hidden");
+ $("detail").classList.remove("hidden");
+ $("matchTitle").textContent=home+" - "+away;
+ $("prediction").innerHTML='<div class="empty">Tahmin hesaplanıyor...</div>';
+
+ try{
+  const p=await api(`/prediction/${encodeURIComponent(id)}`);
+  renderPrediction(p);
+ }catch(error){
+  $("prediction").innerHTML='<div class="error">Tahmin alınamadı. Maç verilerini kontrol et.</div>';
+ }
+}
+
+function renderPrediction(p){
+ const markets=p.markets||{};
+ const rows=[
+  ["Ev sahibi kazanır",markets.home_win],
+  ["Beraberlik",markets.draw],
+  ["Deplasman kazanır",markets.away_win],
+  ["2,5 Üst",markets.over_2_5],
+  ["2,5 Alt",markets.under_2_5],
+  ["Karşılıklı Gol Var",markets.btts_yes],
+  ["Karşılıklı Gol Yok",markets.btts_no],
+  ["İlk Yarı 0,5 Üst",markets.first_half_over_0_5]
+ ];
+
+ let html='<div class="title">Bahis tahminleri</div>';
+
+ rows.forEach(([name,value])=>{
+  if(value===undefined||value===null)return;
+  html+=`
+   <div class="market">
+    <span>${name}</span>
+    <span class="percent">%${Math.round(Number(value))}</span>
+   </div>`;
+ });
+
+ const score=p.predicted_score||p.score||"-";
+ html+=`
+  <div class="scorebox" style="margin-top:18px">
+   <div class="muted">TAHMİNİ MAÇ SKORU</div>
+   <div class="bigscore">${escapeHTML(score)}</div>
+  </div>`;
+
+ if(!rows.some(r=>r[1]!==undefined&&r[1]!==null)){
+  html='<div class="empty">Bahis yüzdeleri henüz mevcut değil.</div>'+html;
+ }
+
+ $("prediction").innerHTML=html;
+}
+
+function goBack(){
+ $("detail").classList.add("hidden");
+ $("home").classList.remove("hidden");
+}
+
+$("search").addEventListener("input",renderMatches);
+$("league").addEventListener("change",loadMatches);
+$("date").addEventListener("change",loadMatches);
+
+loadMatches();
+</script>
+</body>
+</html>
